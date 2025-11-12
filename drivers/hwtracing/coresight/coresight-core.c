@@ -1483,7 +1483,8 @@ static ssize_t sink_name_store(struct device *dev,
 			const char *buf, size_t size)
 {
 	u32 hash;
-	char *sink_name;
+
+	char sink_name[MAX_SINK_NAME] = "";
 	struct coresight_device *new_sink, *current_sink;
 	struct coresight_device *csdev = to_coresight_device(dev);
 
@@ -1495,10 +1496,8 @@ static ssize_t sink_name_store(struct device *dev,
 		return size;
 	}
 
-	sink_name = kstrdup(buf, GFP_KERNEL);
-	if (!sink_name)
-		return -ENOMEM;
-	sink_name[size-1] = 0;
+	if (sscanf(buf, "%s", sink_name) != 1)
+		return -EINVAL;
 
 	hash = hashlen_hash(hashlen_string(NULL, sink_name));
 	new_sink = coresight_get_sink_by_id(hash);
@@ -1508,13 +1507,11 @@ static ssize_t sink_name_store(struct device *dev,
 				new_sink && current_sink->type !=
 				new_sink->type)) {
 		dev_err(&csdev->dev,
-			"Sink name is invalid or another type sink is enabled.\n");
-		kfree(sink_name);
+			"Sink name [%s] is invalid or another type sink is enabled.\n", sink_name);
 		return -EINVAL;
 	}
 
 	csdev->def_sink = new_sink;
-	kfree(sink_name);
 
 	return size;
 }
@@ -1677,12 +1674,8 @@ static int coresight_remove_match(struct device *dev, void *data)
 		if (csdev->dev.fwnode == conn->child_fwnode) {
 			iterator->orphan = true;
 			coresight_remove_links(iterator, conn);
-			/*
-			 * Drop the reference to the handle for the remote
-			 * device acquired in parsing the connections from
-			 * platform data.
-			 */
-			fwnode_handle_put(conn->child_fwnode);
+
+			conn->child_dev = NULL;
 			/* No need to continue */
 			break;
 		}
@@ -1713,18 +1706,20 @@ static void coresight_remove_conns(struct coresight_device *csdev)
 }
 
 /**
- * coresight_timeout - loop until a bit has changed to a specific register
- *			state.
+ * coresight_timeout_action - loop until a bit has changed to a specific register
+ *                  state, with a callback after every trial.
  * @csa: coresight device access for the device
  * @offset: Offset of the register from the base of the device.
  * @position: the position of the bit of interest.
  * @value: the value the bit should have.
+ * @cb: Call back after each trial.
  *
  * Return: 0 as soon as the bit has taken the desired state or -EAGAIN if
  * TIMEOUT_US has elapsed, which ever happens first.
  */
-int coresight_timeout(struct csdev_access *csa, u32 offset,
-		      int position, int value)
+int coresight_timeout_action(struct csdev_access *csa, u32 offset,
+		      int position, int value,
+			  coresight_timeout_cb_t cb)
 {
 	int i;
 	u32 val;
@@ -1740,7 +1735,8 @@ int coresight_timeout(struct csdev_access *csa, u32 offset,
 			if (!(val & BIT(position)))
 				return 0;
 		}
-
+		if (cb)
+			cb(csa, offset, position, value);
 		/*
 		 * Delay is arbitrary - the specification doesn't say how long
 		 * we are expected to wait.  Extra check required to make sure
@@ -1751,6 +1747,13 @@ int coresight_timeout(struct csdev_access *csa, u32 offset,
 	}
 
 	return -EAGAIN;
+}
+EXPORT_SYMBOL_GPL(coresight_timeout_action);
+
+int coresight_timeout(struct csdev_access *csa, u32 offset,
+		      int position, int value)
+{
+	return coresight_timeout_action(csa, offset, position, value, NULL);
 }
 EXPORT_SYMBOL_GPL(coresight_timeout);
 
