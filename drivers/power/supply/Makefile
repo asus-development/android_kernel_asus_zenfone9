@@ -98,8 +98,8 @@ obj-$(CONFIG_CHARGER_BD70528)	+= bd70528-charger.o
 obj-$(CONFIG_CHARGER_BD99954)	+= bd99954-charger.o
 obj-$(CONFIG_CHARGER_WILCO)	+= wilco-charger.o
 ifneq (,$(filter AI2202,$(ASUS_BUILD_PROJECT)))
-obj-$(CONFIG_QTI_BATTERY_CHARGER)	+= qti_battery_charger_main.o
-qti_battery_charger_main-y += qti_battery_charger.o qti_typec_class.o asus_battery_charger_AI2202.o qti_battery_charge_notify.o
+obj-$(CONFIG_QTI_BATTERY_CHARGER)	+= qti_battery_charger_main.o asus_battery_charger_AI2202.o qti_battery_charge_notify.o
+qti_battery_charger_main-y += qti_battery_charger.o qti_typec_class.o
 else ifneq (,$(filter AI2201,$(ASUS_BUILD_PROJECT)))
 obj-$(CONFIG_QTI_BATTERY_CHARGER)	+= qti_battery_charger_2.o asus_battery_charger.o qti_battery_charge_notify.o
 else
